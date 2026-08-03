@@ -1,7 +1,18 @@
+import path from "node:path";
 import dotenv from "dotenv";
 import { z } from "zod";
 
-dotenv.config();
+const serverRoot = path.resolve(__dirname, "..", "..");
+const envFiles = [
+  path.resolve(serverRoot, ".env"),
+  path.resolve(process.cwd(), ".env"),
+  path.resolve(serverRoot, ".env.local"),
+  path.resolve(process.cwd(), ".env.local")
+];
+
+for (const envFile of envFiles) {
+  dotenv.config({ path: envFile });
+}
 
 const envSchema = z
   .object({
