@@ -1,6 +1,13 @@
 import mongoose from "mongoose";
 import { env } from "./env";
 import { logger } from "../shared/logger/logger";
+import { configureDnsResolvers } from "./dns";
+import {
+  getMongoUriDiagnostics,
+  getSafeMongoUriSummary,
+  normalizeMongoUri,
+  sanitizeErrorMessage
+} from "./mongoUri";
 
 let isDisconnecting = false;
 
@@ -14,11 +21,30 @@ export const connectDatabase = async (): Promise<void> => {
     throw new Error("MONGODB_URI is required to establish a database connection");
   }
 
+  const normalizedUri = normalizeMongoUri(env.MONGODB_URI);
+  const diagnostics = getMongoUriDiagnostics(env.MONGODB_URI);
+  const uriSummary = getSafeMongoUriSummary(env.MONGODB_URI);
+
+  logger.info(`MongoDB URI diagnostics: ${uriSummary}`);
+  if (diagnostics.warnings.length > 0) {
+    logger.warn(`MongoDB URI warnings: ${diagnostics.warnings.join("; ")}`);
+  }
+
   try {
-    await mongoose.connect(env.MONGODB_URI);
+    // Ensure DNS fallback is configured before attempting SRV lookup
+    configureDnsResolvers();
+
+    logger.info(
+      `Connecting to MongoDB target host=${diagnostics.hostname} database=${diagnostics.databaseName ?? "[none]"}`
+    );
+
+    await mongoose.connect(normalizedUri);
     logger.info("MongoDB connection established");
   } catch (error) {
-    logger.error(`MongoDB connection failed: ${(error as Error).message}`);
+    const err = error as Error & { code?: string | number };
+    logger.error(
+      `MongoDB connection failed: ${sanitizeErrorMessage(err.message)} (${err.name}${err.code ? `, code=${err.code}` : ""})`
+    );
     throw error;
   }
 };
